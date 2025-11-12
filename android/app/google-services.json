@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "779411796701",
+    "project_id": "networksociety-139fd",
+    "storage_bucket": "networksociety-139fd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:779411796701:android:aba1fcdaabe8ccd1f2e134",
+        "android_client_info": {
+          "package_name": "com.example.networksociety"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDdrm7zE6JIikAQb89esSW9HIG3lMaUWIM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

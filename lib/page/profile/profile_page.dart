@@ -91,7 +91,7 @@ class _ProfilePageState extends State<ProfilePage> {
               style: TextStyle(color: Theme.of(context).colorScheme.primary),
             ),
           ),
-          const SizedBox(height: 25),
+          const SizedBox(height: 20),
           // profile picture
           Center(
             child: Container(
@@ -127,14 +127,14 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
 
                 // only show edit button if it's current user page
-                if(user != null && user!.uid == currentUerId)
-                GestureDetector(
-                  onTap: _showEditBioBox,
-                  child: Icon(
-                    Icons.settings,
-                    color: Theme.of(context).colorScheme.primary,
+                if (user != null && user!.uid == currentUerId)
+                  GestureDetector(
+                    onTap: _showEditBioBox,
+                    child: Icon(
+                      Icons.settings,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

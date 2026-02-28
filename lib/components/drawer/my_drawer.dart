@@ -16,6 +16,7 @@ Logout
 import 'package:flutter/material.dart';
 import 'package:networksociety/components/drawer/my_drawer_title.dart';
 import 'package:networksociety/page/profile/profile_page.dart';
+import 'package:networksociety/page/search/search_page.dart';
 import 'package:networksociety/page/settings/setting_page.dart';
 import 'package:networksociety/service/auth/auth_service.dart';
 
@@ -78,6 +79,17 @@ class MyDrawer extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (context) => SettingPage()),
+                  );
+                },
+              ),
+              MyDrawerTitle(
+                title: "S E A R C H",
+                icon: Icons.search,
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SearchPage()),
                   );
                 },
               ),

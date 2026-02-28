@@ -332,7 +332,6 @@ These are requirement if you wish to publish this to the app store!
   }
 
   // get list of blocked user ids
-
   Future<List<String>> getBlockedUidFromFirebase() async {
     final currentUserId = auth.currentUser!.uid;
 
@@ -343,5 +342,76 @@ These are requirement if you wish to publish this to the app store!
         .get();
 
     return snapshot.docs.map((doc) => doc.id).toList();
+  }
+
+  /*
+  FOLLOW/UNFOLLOW
+  */
+
+  //FOLLOW USER
+  Future<void> followUserInFirebase(String uid) async {
+    final currentUserId = auth.currentUser!.uid;
+    await userCollection
+        .doc(currentUserId)
+        .collection("Following")
+        .doc(uid)
+        .set({});
+
+    await userCollection
+        .doc(uid)
+        .collection("Followers")
+        .doc(currentUserId)
+        .set({});
+  }
+
+  Future<void> unFollowUserInFirebase(String uid) async {
+    final currentUserId = auth.currentUser!.uid;
+    await userCollection
+        .doc(currentUserId)
+        .collection("Following")
+        .doc(uid)
+        .delete();
+
+    await userCollection
+        .doc(uid)
+        .collection("Followers")
+        .doc(currentUserId)
+        .delete();
+  }
+
+  Future<List<String>> getFollowerUiFromFirebase(String uid) async {
+    final snapshot = await userCollection
+        .doc(uid)
+        .collection("Followers")
+        .get();
+    return snapshot.docs.map((doc) => doc.id).toList();
+  }
+
+  Future<List<String>> getFollowingUiFromFirebase(String uid) async {
+    final snapshot = await userCollection
+        .doc(uid)
+        .collection("Following")
+        .get();
+    return snapshot.docs.map((doc) => doc.id).toList();
+  }
+
+  /*
+  
+  SEARCH USER
+  
+   */
+
+  // Search for users by name
+  Future<List<UserProfile>> searchUserInFirebase(String searchTerm) async {
+    try {
+      QuerySnapshot snapshot = await userCollection
+          .where("username", isGreaterThanOrEqualTo: searchTerm)
+          .where('username', isLessThanOrEqualTo: '$searchTerm\uf8ff')
+          .get();
+
+      return snapshot.docs.map((doc) => UserProfile.fromDocument(doc)).toList();
+    } catch (e) {
+      return [];
+    }
   }
 }

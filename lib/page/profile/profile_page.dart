@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:networksociety/components/bio/my_bio.dart';
 import 'package:networksociety/components/bio/my_input_alert_box.dart';
+import 'package:networksociety/components/follow/my_follow_button.dart';
 import 'package:networksociety/components/post/my_post_tile.dart';
+import 'package:networksociety/components/profile/my_profile_state.dart';
 import 'package:networksociety/helper/navigate_page.dart';
 import 'package:networksociety/model/user_model.dart';
+import 'package:networksociety/page/following/following_page.dart';
 import 'package:networksociety/provider/database/database_provider.dart';
 import 'package:networksociety/service/auth/auth_service.dart';
 import 'package:provider/provider.dart';
@@ -31,7 +34,10 @@ class _ProfilePageState extends State<ProfilePage> {
   UserProfile? user;
   String currentUerId = AuthService().getCurrentUid();
 
+  // loading
   bool _isLoading = true;
+  // following
+  bool _isFollowing = false;
 
   @override
   void initState() {
@@ -40,8 +46,15 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> loadUser() async {
+    // get the user profile info
     user = await databaseProvider.userProfile(widget.uid);
 
+    // load follower and following for this user
+    await databaseProvider.loadUserFollower(widget.uid);
+    await databaseProvider.loadUserFollowing(widget.uid);
+
+    // update following state
+    _isFollowing = databaseProvider.isFollowing(widget.uid);
     setState(() {
       _isLoading = false;
     });
@@ -72,15 +85,63 @@ class _ProfilePageState extends State<ProfilePage> {
     print("saving....");
   }
 
+  // toggle follow/unfollow
+  Future<void> toggleFollow() async {
+    //unfollow
+    if (_isFollowing) {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text("Unfollow"),
+          content: Text("Are you sure you want to unfollow"),
+          actions: [
+            //cancel
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text("Cancel"),
+            ),
+            // Yes
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(context);
+                await databaseProvider.unfollowUser(widget.uid);
+              },
+              child: const Text("Yes"),
+            ),
+          ],
+        ),
+      );
+    } else {
+      await databaseProvider.followerUser(widget.uid);
+    }
+
+    //update isFollowing state
+    setState(() {
+      _isFollowing = !_isFollowing;
+    });
+  }
+
+  // BUILD UI
   @override
   Widget build(BuildContext context) {
+    // listen to user posts
     final allUserPost = listeningProvider.filterUserPosts(widget.uid);
+    // listen to following state
+    _isFollowing = listeningProvider.isFollowing(widget.uid);
+
+    // listen to follower and following count
+    final followerCount = listeningProvider.getFollowerCount(widget.uid);
+    final followingCount = listeningProvider.getFollowingCount(widget.uid);
 
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         title: Text(_isLoading ? '' : user?.name ?? ''),
         foregroundColor: Theme.of(context).colorScheme.primary,
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back),
+          onPressed: () => goHomePage(context),
+        ),
       ),
       body: ListView(
         children: [
@@ -110,8 +171,22 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 25),
           // profile stats -> number of posts/follower// following
+          MyProfileState(
+            postCount: allUserPost.length,
+            followerCount: followerCount,
+            followingCount: followingCount,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => FollowingPage(uid: widget.uid),
+              ),
+            ),
+          ),
 
           // follow/ unfollow button
+          // only show if the user is viewing someone else's profile
+          if (user != null && user!.uid != currentUerId)
+            MyFollowButton(onPressed: toggleFollow, isFollowing: _isFollowing),
 
           //edit bio
           Padding(

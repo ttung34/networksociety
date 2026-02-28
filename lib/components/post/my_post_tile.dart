@@ -15,6 +15,7 @@ To use this widget, you need
 
 import 'package:flutter/material.dart';
 import 'package:networksociety/components/bio/my_input_alert_box.dart';
+import 'package:networksociety/helper/time_formatter.dart';
 import 'package:networksociety/model/post_model.dart';
 import 'package:networksociety/provider/database/database_provider.dart';
 import 'package:networksociety/service/auth/auth_service.dart';
@@ -155,9 +156,7 @@ class _MyPostTileState extends State<MyPostTile> {
           ),
           TextButton(
             onPressed: () async {
-              await databaseProvider.blockUser(
-                widget.postModel.uid,
-              );
+              await databaseProvider.blockUser(widget.postModel.uid);
               Navigator.pop(context);
               ScaffoldMessenger.of(
                 context,
@@ -218,8 +217,7 @@ class _MyPostTileState extends State<MyPostTile> {
     await databaseProvider.loadComments(widget.postModel.id);
   }
 
-
-/*
+  /*
 SHOW OPTION
 
 Case 1: This post belongs to current user
@@ -353,6 +351,13 @@ Case 2: This post does NOT belong to current user
                       ),
                     ),
                   ],
+                ),
+                const Spacer(),
+                Text(
+                  formateTimestamp(widget.postModel.timestamp),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ],
             ),

@@ -49,8 +49,12 @@ SERVICE
   // local list of PostModel
   List<PostModel> _allPosts = [];
 
+  // get all post
+  List<PostModel> _followingPosts = [];
+
   // get post
   List<PostModel> get allPosts => _allPosts;
+  List<PostModel> get followingPosts => _followingPosts;
 
   // post message
   Future<void> postMessage(String message) async {
@@ -69,6 +73,9 @@ SERVICE
         .where((post) => !blockedUserIds.contains(post.uid))
         .toList();
 
+    // filter out the following post
+    loadFollowingPost();
+
     // initialize local like data
     initializeLikeMap();
 
@@ -81,8 +88,23 @@ SERVICE
     return _allPosts.where((post) => post.uid == uid).toList();
   }
 
-  //delete post
+  // load following posts => posts from users that the current user follower
+  Future<void> loadFollowingPost() async {
+    //get currentId
+    String currentUserId = auth.getCurrentUid();
 
+    //get list of uid that the current logged in use follower
+    final followingUserIds = await db.getFollowingUiFromFirebase(currentUserId);
+
+    // filter all posts to be the once for the following tab
+    _followingPosts = _allPosts
+        .where((post) => followingUserIds.contains(post.uid))
+        .toList();
+
+    notifyListeners();
+  }
+
+  //delete post
   Future<void> deletePost(String postId) async {
     await db.deletePostFromFirebase(postId);
 
@@ -254,5 +276,261 @@ ACCOUNT STUFF
   // report user and post
   Future<void> reportUser(String postId, userId) async {
     await db.reportUserInFirebase(postId, userId);
+  }
+
+  /*
+  FOLLOW
+  Everything here is done with uids(String)
+
+  Each user id had a list of
+    - follower uid
+    - following uid
+   */
+
+  // Local map
+  final Map<String, List<String>> _followers = {};
+  final Map<String, List<String>> _following = {};
+  final Map<String, int> _followerCount = {};
+  final Map<String, int> _followingCount = {};
+
+  int getFollowerCount(String uid) => _followerCount[uid] ?? 0;
+  int getFollowingCount(String uid) => _followingCount[uid] ?? 0;
+
+  Future<void> loadUserFollower(String uid) async {
+    final listOfFollowerUids = await db.getFollowerUiFromFirebase(uid);
+
+    //update local data
+    _followers[uid] = listOfFollowerUids;
+    _followerCount[uid] = listOfFollowerUids.length;
+
+    //update UI
+    notifyListeners();
+  }
+
+  Future<void> loadUserFollowing(String uid) async {
+    final listOfFollowingUids = await db.getFollowingUiFromFirebase(uid);
+
+    _following[uid] = listOfFollowingUids;
+    _followingCount[uid] = listOfFollowingUids.length;
+    //update UI
+    notifyListeners();
+  }
+
+  // follow user
+  Future<void> followerUser(String targetUserId) async {
+    final currentUserId = auth.getCurrentUid();
+    _following.putIfAbsent(currentUserId, () => []);
+    _followers.putIfAbsent(targetUserId, () => []);
+
+    /*
+    Optimistic UI change: Update the local data and revert back if database request fails
+    */
+
+    //follow if current user is not one of the target user's followers.
+    if (!_followers[targetUserId]!.contains(currentUserId)) {
+      _followers[targetUserId]?.add(currentUserId);
+      //update follow
+      _followerCount[targetUserId] = (_followerCount[targetUserId] ?? 0) + 1;
+
+      // then add target user to current user following
+      _following[currentUserId]?.add(targetUserId);
+
+      //update following count
+      _followingCount[currentUserId] =
+          (_followingCount[currentUserId] ?? 0) + 1;
+    }
+
+    notifyListeners();
+
+    // UI has been optimistically update above with local data
+    // Now let's try to make this request to our database
+
+    try {
+      //follow user in firebase
+      await db.followUserInFirebase(targetUserId);
+
+      //reload current user's follower
+      await loadUserFollower(targetUserId);
+      // reload current user's following
+      await loadUserFollowing(currentUserId);
+    } catch (e) {
+      //remove current user from target user's follower
+      _followers[targetUserId]?.remove(currentUserId);
+      //update follower count
+      _followerCount[targetUserId] = (_followerCount[targetUserId] ?? 0) - 1;
+      //remove from current current user's following
+      _following[currentUserId]?.remove(targetUserId);
+      //update following count
+      _followingCount[currentUserId] =
+          (_followingCount[currentUserId] ?? 0) - 1;
+
+      notifyListeners();
+    }
+  }
+
+  //unfollow user
+  Future<void> unfollowUser(String targetUserId) async {
+    /* 
+    currently logged in user wants to unfollow target user
+    */
+
+    //get current user uid
+    final currentUserId = auth.getCurrentUid();
+    _following.putIfAbsent(currentUserId, () => []);
+    _followers.putIfAbsent(targetUserId, () => []);
+
+    /* 
+    Optimistic UI changes: Update the local data first and revert back if the database
+    request fails
+    */
+
+    // unfollow if current user is one of the target user's following
+    if (_followers[targetUserId]!.contains(currentUserId)) {
+      // remove current user from target user's following
+      _followers[targetUserId]?.remove(currentUserId);
+      //update follower count
+      _followerCount[targetUserId] = (_followerCount[targetUserId] ?? 1) - 1;
+      // remove target user from current user's following
+      _following[currentUserId]?.remove(targetUserId);
+      //update following count
+      _followingCount[currentUserId] =
+          (_followingCount[currentUserId] ?? 1) - 1;
+    }
+
+    notifyListeners();
+
+    /* 
+    UI has been optimistically updated with local data above
+    Now let's try to make this request to our database
+    */
+
+    try {
+      //unfollow target
+      await db.unFollowUserInFirebase(targetUserId);
+
+      //reload user follower
+      await loadUserFollower(currentUserId);
+      //reload user following
+      await loadUserFollowing(currentUserId);
+    } catch (e) {
+      //add current user back into target
+      _followers[targetUserId]?.add(currentUserId);
+
+      //update follower count
+      _followerCount[targetUserId] = (_followerCount[targetUserId] ?? 0) + 1;
+
+      notifyListeners();
+    }
+  }
+
+  // is current user following target user?
+  bool isFollowing(String uid) {
+    final currentUserId = auth.getCurrentUid();
+
+    return _followers[uid]?.contains(currentUserId) ?? false;
+  }
+
+  /* 
+  MAP OF PROFILE
+
+  for a given uid
+
+  - list of followers profiles
+  - list of following profiles
+  */
+
+  final Map<String, List<UserProfile>> _followerProfiles = {};
+  final Map<String, List<UserProfile>> _followingProfiles = {};
+
+  // get list of follower profiles for a given user
+  List<UserProfile> getListOfFollowerProfile(String uid) =>
+      _followerProfiles[uid] ?? [];
+
+  // get list of following profiles for a given user
+  List<UserProfile> getListOfFollowingProfile(String uid) =>
+      _followingProfiles[uid] ?? [];
+
+  // load follower profile for a given uid
+  Future<void> loadUserFollowerProfile(String uid) async {
+    try {
+      // get list of follower uids from firebase
+      final followerIds = await db.getFollowerUiFromFirebase(uid);
+      // create list of user profiles
+      List<UserProfile> followerProfiles = [];
+      // got thru each follower id
+      for (String followerId in followerIds) {
+        UserProfile? followerProfile = await db.getUserFromFirestore(
+          followerId,
+        );
+
+        // add to follower profile
+        if (followerProfile != null) {
+          followerProfiles.add(followerProfile);
+        }
+      }
+
+      //update local data
+      _followerProfiles[uid] = followerProfiles;
+      notifyListeners();
+      //update UI
+    } catch (e) {
+      print(e);
+    }
+  }
+
+  // load following profile for a given uid
+  Future<void> loadUserFollowingProfile(String uid) async {
+    try {
+      // get list of following uids from firebase
+      final followingIds = await db.getFollowingUiFromFirebase(uid);
+      // create list of user profiles
+      List<UserProfile> followingProfiles = [];
+      // got thru each following id
+      for (String followingId in followingIds) {
+        UserProfile? followingProfile = await db.getUserFromFirestore(
+          followingId,
+        );
+
+        // add to following profile
+        if (followingProfile != null) {
+          followingProfiles.add(followingProfile);
+        }
+      }
+
+      //update local data
+      _followingProfiles[uid] = followingProfiles;
+      notifyListeners();
+      //update UI
+    } catch (e) {
+      print(e);
+    }
+  }
+
+  /* 
+  
+  Search user
+  
+  */
+
+  // List of search result
+  List<UserProfile> _searchResults = [];
+
+  // get list of search results
+  List<UserProfile> get searchResult => _searchResults;
+
+  // method to search for a user
+  Future<void> searchUsers(String searchTerm) async {
+    try {
+      //search user in firebase
+      final results = await db.searchUserInFirebase(searchTerm);
+
+      // update local data
+      _searchResults = results;
+
+      // update UI
+      notifyListeners();
+    } catch (e) {
+      print(e);
+    }
   }
 }
